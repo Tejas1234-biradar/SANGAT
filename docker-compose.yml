@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: sar_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "1"
+    ports:
+      - "5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./app/db/init:/docker-entrypoint-initdb.d
+  backend:
+    build: .
+    container_name: sar_backend
+    restart: always
+    depends_on:
+      - postgres
+    environment:
+        SAR_SYSTEM_DB_URL: postgresql://postgres:1@postgres:5432/sar_system
+
+    ports:
+      - "8000:8000"
+
+volumes:
+  postgres_data:
