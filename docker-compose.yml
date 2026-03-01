@@ -1,38 +1,38 @@
+version: "3.9"
+
 services:
   # -----------------------------
   # SAR SYSTEM DATABASE
   # -----------------------------
-  postgres:
+  sar_postgres:
     image: postgres:16
     container_name: sar_postgres
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: "1"
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
       POSTGRES_DB: sar_system
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./app/db/init:/docker-entrypoint-initdb.d
-
+      - sar_postgres_data:/var/lib/postgresql/data
 
   # -----------------------------
-  # INTERNAL PROCESSING DATABASE
+  # CASE STORE DATABASE
   # -----------------------------
-  internal_postgres:
+  case_postgres:
     image: postgres:16
-    container_name: internal_postgres
+    container_name: case_postgres
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: "1"
-      POSTGRES_DB: internal_db
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+      POSTGRES_DB: case_store
     ports:
       - "5433:5432"
     volumes:
-      - internal_postgres_data:/var/lib/postgresql/data
-
+      - case_postgres_data:/var/lib/postgresql/data
+      - ./app/db/init:/docker-entrypoint-initdb.d
 
   # -----------------------------
   # BACKEND
@@ -42,15 +42,14 @@ services:
     container_name: sar_backend
     restart: always
     depends_on:
-      - postgres
-      - internal_postgres
+      - sar_postgres
+      - case_postgres
     environment:
-      SAR_SYSTEM_DB_URL: postgresql://postgres:1@postgres:5432/sar_system
-      INTERNAL_DB_URL: postgresql://postgres:1@internal_postgres:5432/internal_db
+      SAR_SYSTEM_DB_URL: postgresql://postgres:${DATABASE_PASSWORD}@sar_postgres:5432/sar_system
+      CASE_STORE_DB_URL: postgresql://postgres:${DATABASE_PASSWORD}@case_postgres:5432/case_store
     ports:
       - "8000:8000"
 
-
 volumes:
-  postgres_data:
-  internal_postgres_data:
+  sar_postgres_data:
+  case_postgres_data:

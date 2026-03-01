@@ -3,7 +3,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.api.deps import get_sar_system_db, get_case_store_db
 from app.api.routes import cases
-from app.api.routes import get_data_from_case_store
 
 app = FastAPI(
     title="SANGAT - SAR Narrative Generator",
@@ -12,7 +11,6 @@ app = FastAPI(
 
 # Register routers
 app.include_router(cases.router, prefix="/data", tags=["Case Store"])
-app.include_router(get_data_from_case_store.router)
 
 
 @app.get("/")
