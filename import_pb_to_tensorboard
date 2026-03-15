@@ -1,0 +1,54 @@
+# Langchain Refactoring & AI Decision Audit Trail Implementation
+
+The goal is to replace our custom LLM abstraction layer with **Langchain**, as per project requirements, and to maintain a comprehensive audit log of every decision and text generation action performed by the AI to ensure traceability, compliance, and transparency.
+
+## Proposed Changes
+
+### 1. Langchain Refactoring
+
+#### [MODIFY] `app/core/llm_config.py` & `llm_config.json`
+- Ensure the configuration supports the specific keys needed for Langchain (e.g., standardizing on `api_key`, `base_url`, `model`).
+
+#### [DELETE/MODIFY] `app/services/llm/*`
+- Delete our custom `provider.py`, `mock.py`, and `openai.py`.
+- Refactor `factory.py` to instantiate and return a Langchain `BaseChatModel` (like `ChatOpenAI` initialized with the dynamic `base_url` for OpenAI/Mistral/Ollama compatibility, or specifically `ChatMistralAI` if we install the integration package).
+- We can use `FakeListChatModel` from `langchain_core.language_models.fake` to replace our custom Mock provider.
+
+#### [MODIFY] `app/services/sar_generator.py` & `app/core/prompts.py`
+- Convert `SAR_SYSTEM_PROMPT` and `SAR_GENERATION_TEMPLATE` into Langchain `ChatPromptTemplate` objects.
+- Refactor `SARGenerator` to use a basic Langchain Chain (`prompt | llm | StrOutputParser()`) for generating the draft.
+
+---
+
+### 2. Database Models for Audit Logging
+
+#### [NEW] `app/db/models/audit.py`
+Create a new SQLAlchemy model `AIAuditLog` to persistently store interactions.
+- `log_id`: UUID Primary Key
+- `case_id`: UUID (Foreign Key to `cases.case_id`)
+- `action_type`: String (e.g., "SAR_GENERATION")
+- `llm_provider`: String (e.g., "mistral", "openai")
+- `model_name`: String (e.g., "mistral-large-latest")
+- `system_prompt`: Text (The exact system instructions used)
+- `user_prompt`: Text (The exact context/data fed to the model)
+- `response_text`: Text (The full unmodified output from the LLM)
+- `created_at`: DateTime (Timestamp of the decision)
+
+*Note: Update `app/db/session.py` or `app/db/models/__init__.py` to ensure this new table is registered with SQLAlchemy Base.*
+
+### 3. Integrating Audit Logging into Generator
+
+#### [MODIFY] `app/services/sar_generator.py`
+Integrate the audit logging directly into the generation pipeline to ensure every LLM call is recorded transactionally.
+- After calling the Langchain chain (`chain.invoke()`), capture the exact formatted prompt strings and the final output.
+- Construct an `AIAuditLog` object.
+- Populate the audit log with the case ID, the prompts used, the response, and the configured provider/model details from `llm_settings`.
+- Add the audit log object to `self.db` and commit it alongside the `Case.status` update in a single atomic transaction.
+
+## Verification Plan
+
+### Automated/Local Tests
+- Run `pip install langchain-core langchain-openai`.
+- Update `scripts/test_llm.py` to run the end-to-end generation.
+- Query the `AIAuditLog` table immediately after `generate_draft()` is called.
+- Verify that the count of audit logs for the case increases by 1 and contains the correct formatted Langchain prompts.
