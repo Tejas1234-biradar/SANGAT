@@ -2,12 +2,12 @@
     "active_provider": "mistral",
     "providers": {
         "openai": {
-            "api_key": "YOUR_OPENAI_API_KEY",
+            "api_key_env": "OPENAI_API_KEY",
             "base_url": "https://api.openai.com/v1",
             "model": "gpt-4-turbo"
         },
         "mistral": {
-            "api_key": "VBjM1ayO6tvxo2fymP5RLf5a0tpUhETF",
+            "api_key_env": "MISTRAL_API_KEY",
             "base_url": "https://api.mistral.ai/v1",
             "model": "mistral-medium-latest"
         },

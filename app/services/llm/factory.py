@@ -10,12 +10,8 @@ def get_llm_provider() -> LLMProvider:
     """
     provider_name = llm_settings.provider.lower()
     
-    if provider_name == "openai" or provider_name == "mistral" or provider_name == "ollama":
-        return OpenAILLM() # Our unified HTTP client can handle all OpenAI compatible endpoints
-
-    
-    elif provider_name == "mock":
+    if provider_name == "mock":
         return MockLLM()
     else:
-        # Fallback to mock if unknown
-        return MockLLM()
+        # Any other provider is assumed to be OpenAI-compatible (DeepSeek, Qwen, Ollama, etc.)
+        return OpenAILLM()
