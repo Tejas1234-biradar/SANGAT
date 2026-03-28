@@ -6,3 +6,6 @@ sqlalchemy
 pydantic
 celery
 redis
+langchain
+langchain-mistralai
+python-dotenv
