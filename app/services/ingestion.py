@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session
 from app.db.models.customer import CustomerProfile, RiskCategory
 from app.db.models.transaction import Transaction
 from app.db.models.case import Case, CaseTransaction, CaseStatus
+from app.db.models.ai_audit import AIAudit
+from app.services.FraudDetection.fraud_detection_engine import FraudDetectionEngine
+from app.services.llm.explanation_service import explanation_service
 
 
 # -------------------------------------------------------
@@ -266,6 +269,36 @@ def ingest_payload(
 
     # Step 2 — Transactions
     transaction_ids = []
+    fraud_engine = FraudDetectionEngine()
+    
+    # Pre-fetch user history and kyc for fraud detection
+    # In a real system, this might be optimized or moved to a worker
+    user_kyc = {
+        'UserID': customer_data['customer_id'],
+        'AnnualIncome': customer_data['raw_data'].get('AnnualIncome', 50000), # Default if missing
+        'SourceOfIncome': customer_data['raw_data'].get('SourceOfIncome', 'Employment'),
+        'AccountOpeningDate': customer_data['raw_data'].get('AccountOpeningDate', '2020-01-01'),
+        'OutstandingLoanAmount': customer_data['raw_data'].get('OutstandingLoanAmount', 0)
+    }
+    
+    # Fetch existing transactions for history
+    past_transactions = db.query(Transaction).filter(
+        (Transaction.customer_id == customer_data['customer_id']) |
+        (Transaction.destination_account == customer_data['customer_id'])
+    ).all()
+    
+    user_history = []
+    for pt in past_transactions:
+        user_history.append({
+            'TransactionID': pt.transaction_id,
+            'UserID': pt.customer_id,
+            'TransactionAmount': float(pt.amount),
+            'TransactionType': pt.type,
+            'TransactionTimestamp': pt.timestamp.isoformat(),
+            'ReceiverID': pt.destination_account,
+            'TransactionLocation': pt.raw_data.get('TransactionLocation', 'Unknown') if pt.raw_data else 'Unknown'
+        })
+
     for raw_tx in raw_transactions:
         # Ensure customer_id is set on each transaction
         if "customer_id" not in raw_tx:
@@ -274,6 +307,37 @@ def ingest_payload(
         tx_data = normalize_transaction(raw_tx)
         tx = upsert_transaction(db, tx_data)
         transaction_ids.append(tx_data["transaction_id"])
+        
+        # --- AI Fraud Detection Audit ---
+        engine_input = {
+            'TransactionID': tx.transaction_id,
+            'UserID': tx.customer_id,
+            'TransactionAmount': float(tx.amount),
+            'TransactionType': tx.type,
+            'TransactionTimestamp': tx.timestamp.isoformat(),
+            'ReceiverID': tx.destination_account,
+            'TransactionLocation': tx.raw_data.get('TransactionLocation', 'Unknown') if tx.raw_data else 'Unknown'
+        }
+        
+        fraud_result = fraud_engine.evaluate_transaction(engine_input, user_kyc, user_history)
+        
+        if fraud_result["FlagStatus"] == "suspicious":
+            # 1. Update transaction flagged status if engine says so
+            tx.is_flagged = True
+            
+            # 2. Generate LangChain explanation
+            explanation = explanation_service.explain_flag(fraud_result["LoggedReasoning"])
+            
+            # 3. Store AI Audit
+            audit = AIAudit(
+                transaction_id=tx.transaction_id,
+                reason=explanation,
+                confidence=float(fraud_result["FraudRiskScore"]) / 100.0
+            )
+            db.add(audit)
+            
+        # Update history for next transaction in same payload
+        user_history.append(engine_input)
 
     # Step 3 — Case
     case = create_case(

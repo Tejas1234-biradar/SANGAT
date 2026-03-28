@@ -44,6 +44,8 @@ services:
     depends_on:
       - sar_postgres
       - case_postgres
+    env_file:
+      .env
     environment:
       SAR_SYSTEM_DB_URL: postgresql://postgres:${DATABASE_PASSWORD}@sar_postgres:5432/sar_system
       CASE_STORE_DB_URL: postgresql://postgres:${DATABASE_PASSWORD}@case_postgres:5432/case_store

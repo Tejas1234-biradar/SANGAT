@@ -2,7 +2,8 @@ import os
 import json
 from pathlib import Path
 
-CONFIG_PATH = Path(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))) / "llm_config.json"
+# Path resolution is fine, just making sure it's absolute and clear
+CONFIG_PATH = Path(__file__).resolve().parents[2] / "llm_config.json"
 
 class LLMSettings:
     """
